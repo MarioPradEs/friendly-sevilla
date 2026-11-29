@@ -36,6 +36,24 @@ body.wide main { max-width: 900px; }
 h2 { font-size: 18px; margin: 14px 0 8px; font-weight: 600; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .card { background: var(--surface); border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+.card.live { background: #111; text-align: center; }
+.live-head { color: var(--gold); font-weight: 700; font-size: 14px; }
+.live-head.on { color: #ff6b6b; }
+.live-score { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 10px; align-items: center; color: #fff; margin: 6px 0; }
+.live-score span:first-child { text-align: right; }
+.live-score span:last-child { text-align: left; }
+.live-score b { font-size: 40px; }
+.live-clock { color: var(--gold); font: 700 30px ui-monospace, monospace; }
+.live-pitch { position: relative; aspect-ratio: 1.4; background: #2E7D32; border-radius: 12px; margin-bottom: 10px; overflow: hidden; border: 2px solid rgba(255,255,255,.7); }
+.live-half { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px solid rgba(255,255,255,.7); }
+.live-circle { position: absolute; left: 50%; top: 50%; width: 18%; aspect-ratio: 1; transform: translate(-50%,-50%); border: 2px solid rgba(255,255,255,.7); border-radius: 50%; }
+.live-box { position: absolute; top: 22%; bottom: 22%; width: 12%; border: 2px solid rgba(255,255,255,.7); }
+.live-box.l { left: -2px; }
+.live-box.r { right: -2px; }
+.live-spot { position: absolute; transform: translate(-50%,-30%); display: flex; flex-direction: column; align-items: center; width: 74px; }
+.live-dot { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #000; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+.live-name { background: rgba(0,0,0,.45); color: #fff; border-radius: 6px; padding: 0 3px; font-size: 11px; max-width: 74px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-line { padding: 3px 0; }
 .tap { cursor: pointer; }
 .title { font-weight: 600; font-size: 17px; }
 .name { font-weight: 600; }
@@ -215,9 +233,9 @@ dialog.search #searchQ { flex: 1; }
 <dialog id="dlg"></dialog>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="js/core.js?v=49"></script>
-<script src="js/portal.js?v=49"></script>
-<script src="js/club.js?v=49"></script>
-<script src="js/main.js?v=49"></script>
+<script src="js/core.js?v=51"></script>
+<script src="js/portal.js?v=51"></script>
+<script src="js/club.js?v=51"></script>
+<script src="js/main.js?v=51"></script>
 </body>
 </html>

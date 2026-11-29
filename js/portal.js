@@ -14,6 +14,9 @@ function viewHome() {
   const card = (d, hero) => '<div id="day-' + esc(d.id) + '">' + dayCard(d, me, meCoach, hero) + '</div>';
   // A postponed match is not the next one: it waits for its new date.
   const nextMatch = upcoming.find(d => d.match && !d.off && d.gf === '');
+  // A match on air (or just over today): the score, who plays where and what happened, on top.
+  const onAir = liveOnAir();
+  if (onAir) h += liveCard(onAir);
   // Right on top, in red, only when there is something: what is left to do.
   h += pendingCard(pendingList());
   // Then the next match, then how I am doing.
@@ -1041,3 +1044,181 @@ function resultDialog(id) {
       'Goles local': String(goals.home), 'Goles visitante': String(goals.away), 'Temporada': (old && old.season) || activeSeason() } });
   });
 }
+
+// ---------- The live match, only to look: score, clock, who plays where and what happened. Same as the app's LiveCard ----------
+const LIVE_HALF = 45;
+const LIVE_PHASES = ['Preparado', '1T', 'Descanso', '2T', 'Final'];
+const LIVE_SHOWN = ['Gol', 'Gol en contra', 'Amarilla', 'Doble amarilla', 'Roja', 'Cambio', 'Formación directo'];
+const LIVE_OFF = ['Cambio', 'Roja', 'Doble amarilla'];
+const liveRows = id => rows('Acta').filter(r => r['Partido ID'] === id);
+
+/** The "Directo" line: phase|first half start|second half start|keeper|starters by spot|… */
+function liveState(id) {
+  const r = liveRows(id).find(x => x['Tipo'] === 'Directo');
+  if (!r) return null;
+  const p = String(r['Notas'] || '').split('|');
+  const phase = (p[0] || '').trim();
+  if (LIVE_PHASES.indexOf(phase) < 0) return null;
+  const starters = (p[4] || '').split(',').map(s => s.trim());
+  return { phase: phase, firstStart: (p[1] || '').trim(), secondStart: (p[2] || '').trim(), keeper: (p[3] || '').trim(), starters: starters.every(s => !s) ? [] : starters };
+}
+
+/** "45+2" after "45" and before "46"; a minute left blank goes last. */
+function liveOrder(m) {
+  const parts = String(m || '').split('+').map(x => parseInt(x.trim(), 10));
+  if (isNaN(parts[0])) return 1e9;
+  return parts[0] * 100 + (isNaN(parts[1]) ? 0 : parts[1]);
+}
+const liveSorted = list => list.map((r, i) => [r, i]).sort((a, b) => liveOrder(a[0]['Minuto']) - liveOrder(b[0]['Minuto']) || a[1] - b[1]).map(x => x[0]);
+
+/** "4-3-3~J1,J2,,J4": the system and who is in each spot. */
+function liveShape(notes) {
+  const s = String(notes || '');
+  const cut = s.indexOf('~');
+  const system = (cut >= 0 ? s.slice(0, cut) : s).trim();
+  if (!formationSpots(system).length) return null;
+  const bySpot = {};
+  (cut >= 0 ? s.slice(cut + 1) : '').split(',').forEach((id, i) => { if (id.trim()) bySpot[i] = id.trim(); });
+  return { system: system, bySpot: bySpot };
+}
+const liveShapes = id => liveSorted(liveRows(id).filter(r => r['Tipo'] === 'Formación directo' && liveShape(r['Notas'])));
+
+/** The system on the pitch now: the last shape of the live match, else the board, else 4-4-2. */
+function liveSystem(id) {
+  const last = liveShapes(id).pop();
+  if (last) return liveShape(last['Notas']).system;
+  const board = liveRows(id).find(r => r['Tipo'] === 'Formación');
+  const system = board ? String(board['Notas'] || '').trim() : '';
+  return formationSpots(system).length ? system : '4-4-2';
+}
+
+/** Spot to player now: the starters, then each change of shape, substitution and sending off in order. */
+function livePositions(id) {
+  const st = liveState(id);
+  if (!st) return {};
+  const at = {};
+  st.starters.forEach((p, i) => { if (p) at[i] = p; });
+  const changes = liveRows(id).filter(r => LIVE_OFF.includes(r['Tipo'])).concat(liveShapes(id).filter(r => liveOrder(r['Minuto']) > 0));
+  liveSorted(changes).forEach(e => {
+    if (e['Tipo'] === 'Formación directo') {
+      Object.keys(at).forEach(k => { delete at[k]; });
+      Object.assign(at, liveShape(e['Notas']).bySpot);
+    } else if (e['Tipo'] === 'Cambio') {
+      const spot = Object.keys(at).find(k => at[k] === e['Asistencia ID']);
+      if (spot !== undefined) at[spot] = e['Jugador ID'];
+    } else {
+      const spot = Object.keys(at).find(k => at[k] === e['Jugador ID']);
+      if (spot !== undefined) delete at[spot];
+    }
+  });
+  return at;
+}
+
+/** Who is in goal: the starter, then whoever came on for him; sent off, whoever stands in goal. */
+function liveKeeper(id) {
+  const st = liveState(id);
+  let keeper = st ? st.keeper : '';
+  liveSorted(liveRows(id).filter(r => LIVE_OFF.includes(r['Tipo']))).forEach(e => {
+    if (e['Tipo'] === 'Cambio') { if (keeper === e['Asistencia ID']) keeper = e['Jugador ID']; } else if (keeper === e['Jugador ID']) keeper = '';
+  });
+  return keeper || livePositions(id)[0] || '';
+}
+
+/** The match on air or just finished: today's, or one that began yesterday and goes past midnight. */
+function liveOnAir() {
+  const t = today();
+  const y = new Date(t + 'T12:00:00'); y.setDate(y.getDate() - 1);
+  const yesterday = ymd(y);
+  return allDays().filter(d => d.match && (d.date === t || d.date === yesterday))
+    .filter(d => { const s = liveState(d.id); return s && s.phase !== 'Preparado' && (d.date === t || s.phase !== 'Final'); })
+    .sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+}
+
+/** "34:12" of play, the second half from 45:00; "Descanso"; nothing before or after. */
+function liveClock(st) {
+  if (st.phase === 'Descanso') return 'Descanso';
+  const since = s => { const ms = Date.now() - new Date(s).getTime(); return isNaN(ms) ? 0 : Math.max(0, Math.floor(ms / 1000)); };
+  const secs = st.phase === '1T' ? since(st.firstStart) : st.phase === '2T' ? LIVE_HALF * 60 + since(st.secondStart) : null;
+  if (secs == null) return '';
+  return String(Math.floor(secs / 60)).padStart(2, '0') + ':' + String(secs % 60).padStart(2, '0');
+}
+
+/** One line of what happened: "34' ⚽ Aaron (asist. Kevin)". */
+function liveLine(e) {
+  const minute = e['Minuto'] ? e['Minuto'] + '\' ' : '';
+  const who = e['Jugador ID'] ? playerName(e['Jugador ID']) : '(falta quién)';
+  const t = e['Tipo'];
+  if (t === 'Gol') return minute + '⚽ ' + (e['Jugador ID'] ? who : 'Gol (falta quién)') + (e['Asistencia ID'] ? ' (asist. ' + playerName(e['Asistencia ID']) + ')' : '');
+  if (t === 'Gol en contra') return minute + '⚽ Gol del rival' + (e['Jugador ID'] ? ' (a ' + who + ')' : '');
+  if (t === 'Amarilla') return minute + '🟨 ' + who;
+  if (t === 'Doble amarilla') return minute + '🟨🟥 ' + who + ' (doble amarilla)';
+  if (t === 'Roja') return minute + '🟥 ' + who;
+  if (t === 'Cambio') return minute + '🔄 Entra ' + who + ' · sale ' + playerName(e['Asistencia ID']);
+  const shape = liveShape(e['Notas']);
+  return minute + '🧭 Formación ' + (shape ? shape.system.split('|')[0].trim() : '?') + (liveOrder(e['Minuto']) <= 0 ? ' (inicial)' : '');
+}
+
+/** The pitch on its side, our goal on the left: the dorsal in the dot, the name under it. */
+function livePitch(id) {
+  const at = livePositions(id);
+  const spots = formationSpots(liveSystem(id));
+  const keeper = liveKeeper(id);
+  const booked = liveRows(id).filter(r => r['Tipo'] === 'Amarilla').map(r => r['Jugador ID']);
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  let h = '<div class="live-pitch"><div class="live-half"></div><div class="live-circle"></div><div class="live-box l"></div><div class="live-box r"></div>';
+  spots.forEach((s, i) => {
+    const pid = at[i];
+    if (!pid) return;
+    const p = rows('Jugadores').find(r => r['ID'] === pid);
+    const name = p ? p['Nombre'] : '?';
+    const num = p && p['Dorsal'] ? p['Dorsal'] : name.slice(0, 1);
+    const left = clamp((i === 0 ? 0.05 : s[1]) * 100, 8, 92);
+    const top = clamp(s[0] * 100, 9, 86);
+    h += '<div class="live-spot" style="left:' + left.toFixed(1) + '%;top:' + top.toFixed(1) + '%"><span class="live-dot">' + esc(num) + '</span>'
+      + '<span class="live-name">' + esc(name + (pid === keeper ? ' 🧤' : '') + (booked.includes(pid) ? ' 🟨' : '')) + '</span></div>';
+  });
+  return h + '</div>';
+}
+
+function liveCard(d) {
+  const st = liveState(d.id);
+  const list = liveRows(d.id);
+  const ours = list.filter(r => r['Tipo'] === 'Gol').length;
+  const theirs = list.filter(r => r['Tipo'] === 'Gol en contra').length;
+  const rival = d.title || 'Rival';
+  const away = d.side === 'Visitante';
+  const score = away ? theirs + ' - ' + ours : ours + ' - ' + theirs;
+  const on = st.phase === '1T' || st.phase === 'Descanso' || st.phase === '2T';
+  const head = st.phase === 'Final' ? 'FINAL' : st.phase === 'Descanso' ? '🔴 EN DIRECTO' : '🔴 EN DIRECTO · ' + st.phase;
+  let h = '<div class="card live" id="liveCard"><div class="live-head' + (on ? ' on' : '') + '">' + head + '</div>'
+    + '<div class="live-score"><span>' + esc(away ? rival : TEAM) + '</span><b>' + score + '</b><span>' + esc(away ? TEAM : rival) + '</span></div>'
+    + '<div class="live-clock" id="liveClock">' + esc(liveClock(st)) + '</div></div>';
+  if (on && Object.keys(livePositions(d.id)).length) h += livePitch(d.id);
+  const lines = liveSorted(list.filter(r => LIVE_SHOWN.includes(r['Tipo']))).reverse();
+  if (lines.length) {
+    const shown = S.liveAll ? lines : lines.slice(0, 6);
+    h += '<div class="card">' + shown.map(e => '<div class="live-line">' + esc(liveLine(e)) + '</div>').join('');
+    if (lines.length > shown.length) h += '<button class="btn wide mt" data-act="liveAll">Ver todo (' + (lines.length - shown.length) + ' más)</button>';
+    h += '</div>';
+  }
+  return h;
+}
+
+/** While a match is on: the clock every second, and its acta every half minute while the page is in front. */
+let liveFetched = 0;
+setInterval(() => {
+  const el = document.getElementById('liveClock');
+  if (!el || !S.datos || !S.token) return;
+  const d = liveOnAir();
+  const st = d && liveState(d.id);
+  if (!st) return;
+  el.textContent = liveClock(st);
+  if (st.phase === 'Final' || document.hidden || S.syncing || S.queue.length || Date.now() - liveFetched < 30000) return;
+  liveFetched = Date.now();
+  api({ action: 'directo', token: S.token, partidoId: d.id }).then(r => {
+    if (!r || !r.ok || !S.datos) return;
+    S.datos['Acta'] = rows('Acta').filter(x => x['Partido ID'] !== d.id).concat(r.filas || []);
+    store.set('datos', S.datos);
+    if (document.getElementById('liveCard')) render();
+  }).catch(() => {});
+}, 1000);
