@@ -1207,8 +1207,10 @@ function viewSummary() {
     keepers.forEach(x => {
       const per = (x.k.conceded / x.k.matches).toFixed(1).replace('.', ',');
       h += '<div class="card row between nowrap"><div><div class="name">' + esc(x.p['Nombre']) + '</div><div class="small">'
-        + esc(countOf(x.k.matches, 'partido', 'partidos') + ' · ' + countOf(x.k.parts, 'parte', 'partes') + ' · encajados ' + x.k.conceded) + '</div>'
-        + '<div class="small">' + esc('A cero: ' + countOf(x.k.clean, 'parte', 'partes') + ' · ' + countOf(x.k.cleanMatches, 'partido', 'partidos')) + '</div>'
+        + esc(countOf(x.k.matches, 'partido', 'partidos') + ' · ' + countOf(x.k.parts, 'parte', 'partes')) + '</div>'
+        + '<div class="small">' + esc(countOf(x.k.conceded, 'encajado', 'encajados')) + '</div>'
+        + '<div class="small">' + esc('A cero: ' + countOf(x.k.clean, 'parte', 'partes')) + '</div>'
+        + (x.k.cleanMatches ? '<div class="small">' + esc(countOf(x.k.cleanMatches, 'partido entero', 'partidos enteros') + ' a cero') + '</div>' : '')
         + '</div><div class="right col"><span class="title">' + per + '</span><span class="small">por partido</span></div></div>';
     });
     h += '<div class="title">Jugadores</div>';
