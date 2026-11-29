@@ -1,6 +1,7 @@
 'use strict';
 /** What each version brought, newest first, for whoever has "Novedades". Add a line here with every change. */
 const CHANGELOG = [
+  ["0.33.0", "29/11/2026", ["Estadísticas de liga y de amistosos por separado", "Rival libre al crear un partido"]],
   ["0.32.2", "29/11/2026", ["Ajustes en las estadísticas"]],
   ["0.32.1", "29/11/2026", ["Sigue el partido en directo"]],
   ["0.32.0", "29/11/2026", ["Estadísticas de porteros", "Ajustes en las tarjetas"]],
@@ -167,6 +168,7 @@ const ACT = {
   foldDays: () => { S.allDays = !S.allDays; render(); },
   foldResults: () => { S.allHomeResults = !S.allHomeResults; render(); },
   liveAll: () => { S.liveAll = true; render(); },
+  statsScope: ds => { S.statsScope = ds.sub; render(); },
   // A pending line: bring its day into view.
   goTo: ds => { const at = document.getElementById(ds.go); if (at && at.scrollIntoView) at.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   allResults: () => { S.allResults = !S.allResults; render(); },

@@ -406,10 +406,11 @@ function attendanceCard(me) {
   const trail = allDays().filter(d => inSeason(d.row) && markOf(d.id, me))
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.time).localeCompare(String(b.time)))
     .map(d => { const s = markOf(d.id, me)['Estado']; return s === 'OK' || s === 'Tarde' ? true : s === 'Falta' ? false : null; });
+  const chips = scopeChips();
   const s = stats(me);
   const k = keeperStats(me);
   const played = k.parts > 0 || s.goals + s.assists + s.yellows + s.reds + s.mvps > 0;
-  if (!trail.length && !played) return '';
+  if (!trail.length && !played && !chips) return '';
   const counted = trail.filter(x => x !== null);
   const percent = counted.length ? Math.floor(counted.filter(Boolean).length * 100 / counted.length) + ' %' : '—';
   let streak = 0;
@@ -418,6 +419,8 @@ function attendanceCard(me) {
   return '<div class="card"><div class="row between"><div><div class="small">Tu asistencia</div><div class="big bold">' + percent + '</div></div>'
     + '<div class="right-text"><div class="small">Racha</div><div class="bold">' + (streak ? '🔥 ' + streak + (streak === 1 ? ' seguido' : ' seguidos') : 'Empieza hoy') + '</div></div></div>'
     + '<div class="dots">' + dots + '</div>'
+    // League numbers; friendlies and tournaments a tap away, never mixed.
+    + chips
     + '<div class="statline">' + [['⚽', s.goals, 'Goles'], ['🅰️', s.assists, 'Asist.'], ['🟨', s.yellows, 'Amarillas'], ['🟥', s.reds, 'Rojas'], ['⭐', s.mvps, 'MVP']]
       .map(x => '<div><div class="bold">' + x[0] + ' ' + x[1] + '</div><div class="small">' + x[2] + '</div></div>').join('') + '</div>'
     + (k.parts ? '<div class="statline">' + [['🥅', k.matches, 'Partidos'], ['🧤', k.conceded, 'Encajados'], ['🛡️', k.clean, 'Partes a cero'], ['🛡️', k.cleanMatches, 'Partidos a cero'], ['⏱️', k.parts, 'Partes']]

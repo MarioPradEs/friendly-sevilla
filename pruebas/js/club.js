@@ -60,13 +60,21 @@ function verdict(d) {
 
 /** A new day: only what is needed to create it. Nothing is saved until "Crear"; then it opens. */
 function addDay() {
-  let date = today(), kind = KINDS[0][0], title = '', time = '';
+  let date = today(), kind = KINDS[0][0], title = '', time = '', other = false;
   const rv = rivals().map(r => r.name).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  const read = () => { date = $('ndDate').value || date; time = $('ndTime').value; if ($('ndRival')) title = $('ndRival').value; };
+  // A friendly or a tournament is often against a team not in the league: "Otro equipo" lets its name be typed.
+  const OTHER = '__otro';
+  const read = () => {
+    date = $('ndDate').value || date; time = $('ndTime').value;
+    if ($('ndRival')) { other = $('ndRival').value === OTHER; if (!other) title = $('ndRival').value; }
+    if ($('ndRivalName')) title = $('ndRivalName').value;
+  };
   const draw = () => {
     const training = kind === KINDS[0][0];
-    const rival = !rv.length ? '<input id="ndRival" maxlength="80" value="' + esc(title) + '">'
-      : '<select id="ndRival" class="full"><option value="">Por confirmar</option>' + rv.map(r => '<option' + (r === title ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>';
+    const typed = '<input id="ndRivalName" maxlength="80" placeholder="Nombre del rival" value="' + esc(title) + '">';
+    const rival = !rv.length ? typed.replace('ndRivalName', 'ndRival')
+      : '<select id="ndRival" class="full"><option value="">Por confirmar</option>' + rv.map(r => '<option' + (!other && r === title ? ' selected' : '') + '>' + esc(r) + '</option>').join('')
+        + '<option value="' + OTHER + '"' + (other ? ' selected' : '') + '>Otro equipo (no está en la lista)</option></select>' + (other ? typed : '');
     return '<form method="dialog"><div class="title">Nuevo día</div>'
       + '<label for="ndDate">Fecha</label><input id="ndDate" type="date" value="' + esc(date) + '">'
       + '<label>Tipo de día</label><div class="chips">' + KINDS.map(k => '<button type="button" class="btn' + (kind === k[0] ? ' on' : '') + '" data-kind="' + esc(k[0]) + '">' + esc(k[0]) + '</button>').join('') + '</div>'
@@ -81,6 +89,12 @@ function addDay() {
       read();
       kind = b.dataset.kind;
       dlg.innerHTML = draw();
+    };
+    dlg.onchange = e => {
+      if (e.target.id !== 'ndRival' || !rv.length) return;
+      const was = other;
+      read();
+      if (other !== was) { if (other) title = ''; dlg.innerHTML = draw(); if (other && $('ndRivalName')) $('ndRivalName').focus(); }
     };
   }, () => {
     read();
@@ -774,8 +788,8 @@ function keeperDialog(dayId, kind) {
  * the match has its result and every goal against is on a goalkeeper. A clean match is one played
  * whole without the rival scoring.
  */
-function keeperStats(pid) {
-  const ev = rows('Acta').filter(x => { const d = findDay(x['Partido ID']); return d && inSeason(d.row); });
+function keeperStats(pid, scope) {
+  const ev = scopedActa(scope);
   let parts = 0, clean = 0, cleanMatches = 0;
   const days = [...new Set(ev.filter(x => x['Tipo'] === 'Portero' && x['Jugador ID'] === pid).map(x => x['Partido ID']))];
   days.forEach(id => {
@@ -1065,8 +1079,23 @@ function rulesDialog() {
 }
 
 // ---------- squad ----------
-function stats(pid) {
-  const ev = rows('Acta').filter(x => { const d = findDay(x['Partido ID']); return d && inSeason(d.row); });
+/** A league match: not a friendly nor a tournament. Same as the app's StatsScope.LEAGUE. */
+const isLeagueDay = d => d.match && d.type !== 'Amistoso' && d.type !== 'Torneo';
+/** The numbers on screen: 'liga' (the default) or 'amistosos' (friendlies and tournaments), never mixed. */
+const statsScope = () => S.statsScope || 'liga';
+function scopedActa(scope) {
+  const league = (scope || statsScope()) === 'liga';
+  return rows('Acta').filter(x => { const d = findDay(x['Partido ID']); return d && d.match && inSeason(d.row) && isLeagueDay(d) === league; });
+}
+/** "Liga" / "Amistosos y torneos", only once a friendly or a tournament has something in its report. */
+function scopeChips() {
+  const any = rows('Acta').some(x => { const d = findDay(x['Partido ID']); return d && d.match && inSeason(d.row) && !isLeagueDay(d); });
+  if (!any) { S.statsScope = ''; return ''; }
+  return '<div class="chips">' + [['liga', 'Liga'], ['amistosos', 'Amistosos y torneos']].map(x => '<button class="btn' + (statsScope() === x[0] ? ' on' : '') + '" data-act="statsScope" data-sub="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+}
+
+function stats(pid, scope) {
+  const ev = scopedActa(scope);
   const mine = ev.filter(x => x['Jugador ID'] === pid);
   return { goals: mine.filter(x => x['Tipo'] === 'Gol').length, assists: ev.filter(x => x['Tipo'] === 'Gol' && x['Asistencia ID'] === pid).length,
     // A double yellow counts as one yellow and one red, as statistics usually do.
@@ -1078,7 +1107,7 @@ function viewSquad() {
   // Coaches after the players, with no player numbers.
   const list = squadPlayers().map(p => ({ p: p, s: stats(p['ID']) })).sort((a, b) => b.s.goals - a.s.goals || b.s.assists - a.s.assists)
     .concat(coaches().map(p => ({ p: p, s: null })));
-  let h = seasonBar();
+  let h = seasonBar() + scopeChips();
   list.forEach(({ p, s }) => {
     const pid = p['ID'];
     const open = S.open === pid;
@@ -1198,7 +1227,7 @@ function viewSummary() {
       kit: marks.filter(m => isTrue(m['Equipación incorrecta'])).length, pending: pending, percent: counted ? Math.floor((n('OK') + n('Tarde')) * 100 / counted) : null,
       calledUp: callMarks.length, came: callMarks.filter(came).length, notCalled: notCalled, callDays: callMarks.length + notCalled, reasons: reasons };
   }).sort((a, b) => b.pending - a.pending);
-  let h = seasonBar();
+  let h = seasonBar() + scopeChips();
   // The goalkeepers first: matches in goal (one per match day), goals let in and clean sheets.
   const keepers = squadPlayers().map(p => ({ p: p, k: keeperStats(p['ID']) })).filter(x => x.k.matches > 0)
     .sort((a, b) => b.k.matches - a.k.matches || a.k.conceded - b.k.conceded);
