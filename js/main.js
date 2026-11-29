@@ -1,6 +1,7 @@
 'use strict';
 /** What each version brought, newest first, for whoever has "Novedades". Add a line here with every change. */
 const CHANGELOG = [
+  ["0.32.0", "29/11/2026", ["Estadísticas de porteros", "Ajustes en las tarjetas"]],
   ["0.31.1", "27/11/2026", ["Ajustes en los permisos", "Formación en el próximo partido"]],
   ["0.30.0", "26/11/2026", ["Nuevo sistema de permisos", "Inicio más claro", "Mejoras de seguridad", "Ajustes en las multas"]],
   ["0.29.3", "25/11/2026", ["Mejoras internas"]],

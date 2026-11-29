@@ -787,7 +787,7 @@ function keeperStats(pid) {
     if (!isNaN(result) && against.length >= result) clean += mine.filter(p => !against.some(x => String(x['Parte']) === p)).length;
     if (result === 0 && mine.includes('1') && mine.includes('2')) cleanMatches++;
   });
-  return { parts: parts, conceded: ev.filter(x => x['Tipo'] === 'Gol en contra' && x['Jugador ID'] === pid).length, clean: clean, cleanMatches: cleanMatches };
+  return { parts: parts, conceded: ev.filter(x => x['Tipo'] === 'Gol en contra' && x['Jugador ID'] === pid).length, clean: clean, cleanMatches: cleanMatches, matches: days.length };
 }
 
 function setMvp(dayId, pid) {
@@ -1069,8 +1069,9 @@ function stats(pid) {
   const ev = rows('Acta').filter(x => { const d = findDay(x['Partido ID']); return d && inSeason(d.row); });
   const mine = ev.filter(x => x['Jugador ID'] === pid);
   return { goals: mine.filter(x => x['Tipo'] === 'Gol').length, assists: ev.filter(x => x['Tipo'] === 'Gol' && x['Asistencia ID'] === pid).length,
-    yellows: mine.filter(x => x['Tipo'] === 'Amarilla').length, reds: mine.filter(x => x['Tipo'] === 'Roja' || x['Tipo'] === 'Doble amarilla').length,
-    mvps: mine.filter(x => x['Tipo'] === 'MVP').length };
+    // A double yellow counts as one yellow and one red, as statistics usually do.
+    yellows: mine.filter(x => x['Tipo'] === 'Amarilla' || x['Tipo'] === 'Doble amarilla').length, reds: mine.filter(x => x['Tipo'] === 'Roja' || x['Tipo'] === 'Doble amarilla').length,
+    doubles: mine.filter(x => x['Tipo'] === 'Doble amarilla').length, mvps: mine.filter(x => x['Tipo'] === 'MVP').length };
 }
 
 function viewSquad() {
@@ -1085,7 +1086,7 @@ function viewSquad() {
     const pendingFines = seasonFines.reduce((t, f) => t + f.rest, 0);
     h += '<div class="card"><div class="tap" data-act="openPlayer" data-pid="' + esc(pid) + '"><div class="row nowrap"><span class="num">' + esc(p['Dorsal'] || '–') + '</span><div class="grow"><div class="name">' + esc(p['Nombre']) + (s ? '' : ' <span class="small">🧢 Entrenador</span>') + '</div>'
       + '<div class="small">' + esc([p['Apodo'], s ? p['Posición'] : ''].filter(Boolean).join(' · ')) + '</div></div><span class="arrow">' + (open ? '▴' : '▾') + '</span></div>'
-      + (s ? '<div class="small">' + esc([countOf(s.goals, 'gol', 'goles'), countOf(s.assists, 'asistencia', 'asistencias'), countOf(s.yellows, 'amarilla', 'amarillas'), countOf(s.reds, 'roja', 'rojas'), 'MVP ' + s.mvps].join(' · ')) + '</div>' : '')
+      + (s ? '<div class="small">' + esc([countOf(s.goals, 'gol', 'goles'), countOf(s.assists, 'asistencia', 'asistencias'), countOf(s.yellows, 'amarilla', 'amarillas'), countOf(s.reds, 'roja', 'rojas') + (s.doubles ? ' (' + s.doubles + ' por doble amarilla)' : ''), 'MVP ' + s.mvps].join(' · ')) + '</div>' : '')
       + (pendingFines ? '<div class="small owed bold">Multas pendientes: ' + money(pendingFines) + '</div>' : '') + '</div>';
     if (open) {
       const acc = can.accounts() ? account(pid) : null;
@@ -1198,6 +1199,20 @@ function viewSummary() {
       calledUp: callMarks.length, came: callMarks.filter(came).length, notCalled: notCalled, callDays: callMarks.length + notCalled, reasons: reasons };
   }).sort((a, b) => b.pending - a.pending);
   let h = seasonBar();
+  // The goalkeepers first: matches in goal (one per match day), goals let in and clean sheets.
+  const keepers = squadPlayers().map(p => ({ p: p, k: keeperStats(p['ID']) })).filter(x => x.k.matches > 0)
+    .sort((a, b) => b.k.matches - a.k.matches || a.k.conceded - b.k.conceded);
+  if (keepers.length) {
+    h += '<div class="title">🧤 Porteros</div>';
+    keepers.forEach(x => {
+      const per = (x.k.conceded / x.k.matches).toFixed(1).replace('.', ',');
+      h += '<div class="card row between nowrap"><div><div class="name">' + esc(x.p['Nombre']) + '</div><div class="small">'
+        + esc(countOf(x.k.matches, 'partido', 'partidos') + ' · ' + countOf(x.k.parts, 'parte', 'partes') + ' · encajados ' + x.k.conceded) + '</div>'
+        + '<div class="small">' + esc('A cero: ' + countOf(x.k.clean, 'parte', 'partes') + ' · ' + countOf(x.k.cleanMatches, 'partido', 'partidos')) + '</div>'
+        + '</div><div class="right col"><span class="title">' + per + '</span><span class="small">por partido</span></div></div>';
+    });
+    h += '<div class="title">Jugadores</div>';
+  }
   lines.forEach(l => {
     h += '<div class="card row between nowrap"><div><div class="name">' + esc(l.p['Nombre']) + '</div><div class="small">'
       + esc(countOf(l.late, 'retraso', 'retrasos') + (l.excused ? ' (' + l.excused + ' justif.)' : '') + ' · ' + countOf(l.absent, 'falta', 'faltas') + ' · Equipación: ' + l.kit) + '</div>'

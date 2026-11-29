@@ -417,7 +417,7 @@ function attendanceCard(me) {
     + '<div class="dots">' + dots + '</div>'
     + '<div class="statline">' + [['⚽', s.goals, 'Goles'], ['🅰️', s.assists, 'Asist.'], ['🟨', s.yellows, 'Amarillas'], ['🟥', s.reds, 'Rojas'], ['⭐', s.mvps, 'MVP']]
       .map(x => '<div><div class="bold">' + x[0] + ' ' + x[1] + '</div><div class="small">' + x[2] + '</div></div>').join('') + '</div>'
-    + (k.parts ? '<div class="statline">' + [['🧤', k.conceded, 'Encajados'], ['🛡️', k.clean, 'Partes a cero'], ['🥅', k.cleanMatches, 'Partidos a cero'], ['⏱️', k.parts, 'Partes jugadas']]
+    + (k.parts ? '<div class="statline">' + [['🥅', k.matches, 'Partidos'], ['🧤', k.conceded, 'Encajados'], ['🛡️', k.clean, 'Partes a cero'], ['🛡️', k.cleanMatches, 'Partidos a cero'], ['⏱️', k.parts, 'Partes']]
       .map(x => '<div><div class="bold">' + x[0] + ' ' + x[1] + '</div><div class="small">' + x[2] + '</div></div>').join('') + '</div>' : '')
     + '</div>';
 }
